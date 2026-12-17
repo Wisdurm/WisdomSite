@@ -148,8 +148,9 @@ int main(int argc, char* argv[])
 	crow::App<SpamGuard, Cache> app;
 	// Database
 	SQLite::Database dbComments("dbs/comments.db", SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE);
-	SQLite::Database dbSite("dbs/site.db", SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE);
+	SQLite::Database dbSite("dbs/site.db", SQLite::OPEN_READWRITE);
 	SQLite::Database dbNpesta("dbs/npesta.db", SQLite::OPEN_READONLY);
+	SQLite::Database dbStats("dbs/stats.db", SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE);
 	// Password things
 	const std::string salt = "montakymmentätuhattavoileipäsämpylää"; // Password salt
 	const std::string pass = "$2a$12$HDOM/d1alYPXxWsLpiH1CuR4Pq0WiBkIrPmP5tl7s2fKLNRfOamC2"; // TODO: Maybe should be in .env file? Idk
@@ -729,7 +730,7 @@ int main(int argc, char* argv[])
 		});
 
 	CROW_ROUTE(app, "/comment").methods("GET"_method, "POST"_method)
-		([&app, &pass, &salt, &dbComments]
+		([&app, &dbComments]
 		 (const crow::request& req, crow::response& res)
 		{
 			// Post comment
@@ -834,12 +835,46 @@ int main(int argc, char* argv[])
 			}
 		});
 
-	CROW_ROUTE(app, "/api/npesta")
+	CROW_ROUTE(app, "/vote").methods("POST"_method)
+		([&app, &dbStats]
+		 (const crow::request& req)
+		{
+			// Vote on quip
+			auto& guard = app.get_context<SpamGuard>(req);
+			const std::string addr = req.get_header_value("X-Real-IP");
+			// Actual params
+			const auto json = crow::json::load(req.body);
+			if (!json.has("vote") or !json.has("index"))
+				return crow::json::wvalue{{"success", false}, {"message", "Missing params"}};
+			const int index = json["index"].i();
+			const int vote = json["vote"].i();
+			if (not guard.canVote(addr))
+				return crow::json::wvalue{{"success", false},
+							  {"message", "Too fast voting"}};
+
+			try {
+				// Add to database
+				auto query = SQLite::Statement(dbStats,
+							       "INSERT INTO votes "
+							       "VALUES(?, ?);");
+				query.bind(1, index);
+				query.bind(2, vote);
+				query.executeStep();
+				guard.addVote(addr);
+			} catch (std::exception& e) {
+				return crow::json::wvalue{{"success", false},
+							  {"message", "Internal error"}};
+			}
+			// Success
+			return crow::json::wvalue{{"success", true}};
+		});
+
+	CROW_ROUTE(app, "/api/npesta").methods("GET"_method)
 		([&dbNpesta] {
 			return npestaQuip(dbNpesta);
 		});
 
-	CROW_ROUTE(app, "/api/motd")
+	CROW_ROUTE(app, "/api/motd").methods("GET"_method)
 		([&getMotd] {
 			return crow::json::wvalue{{"message", getMotd()}};
 		});
@@ -902,6 +937,10 @@ int main(int argc, char* argv[])
 			"posted INT NOT NULL,"
 			"ip TEXT NOT NULL UNIQUE"
 			");");
+	dbStats.exec("CREATE TABLE IF NOT EXISTS votes ("
+		     "nro INTEGER,"
+		     "vote INTEGER"
+		     ");");
 	app.port(18080).multithreaded()
 		.use_compression(crow::compression::algorithm::DEFLATE)
 		.loglevel(crow::LogLevel::INFO)

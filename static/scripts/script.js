@@ -23,23 +23,49 @@ $( document ).ready(async function() {
 				swapFont();
 		}
 
-		// let voted = false;
-		// $("#thumbup").on("click", function() {
-		// 		if (!voted) {
-		// 				const index = $("#message")[0].dataset.index;
-		// 				fetch(`/npesta?index=${index}&vote=-1`);
-		// 				$("#thumbup").addClass("clicked")
-		// 				$("#thumbdown").addClass("clicked")
-		// 		}
-		// });
-		// $("#thumbdown").on("click", function() {
-		// 		if (!voted) {
-		// 				const index = $("#message")[0].dataset.index;
-		// 				fetch(`/npesta?index=${index}&vote=1`);
-		// 				$("#thumbup").addClass("clicked")
-		// 				$("#thumbdown").addClass("clicked")
-		// 		}
-		// });
+		let voted = false;
+		$("#thumbup").on("click", async function() {
+				if (!voted) {
+						voted = true;
+						const index = parseInt($("#message")[0].dataset.index);
+						try {
+								const response = await fetch("/vote", {
+										method: "POST",
+										body: JSON.stringify({
+												index: index,
+												vote: 1
+										})});
+								const json = await response.json();
+								if (!json.success)
+										alert(json.message)
+						} catch (error) {
+								alert(error.message);
+						}
+						$("#thumbup").addClass("clicked")
+						$("#thumbdown").addClass("clicked")
+				}
+		});
+		$("#thumbdown").on("click", async function() {
+				if (!voted) {
+						voted = true;
+						const index = parseInt($("#message")[0].dataset.index);
+						try {
+								const response = await fetch("/vote", {
+										method: "POST",
+										body: JSON.stringify({
+												index: index,
+												vote: 1
+										})});
+								const json = await response.json();
+								if (!json.success)
+										alert(json.message)
+						} catch (error) {
+								alert(error.message);
+						}
+						$("#thumbup").addClass("clicked")
+						$("#thumbdown").addClass("clicked")
+				}
+		});
 
 		// Add some annoyance to the submission form
 		// to stop the first level of trolls:

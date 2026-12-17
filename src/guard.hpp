@@ -22,12 +22,29 @@ struct SpamGuard
 		TimePoint firstConnection;
 		std::optional<TimePoint> timeout;
 		std::vector<Req> reqs;
+		std::vector<TimePoint> votes;
 	};
 
 	inline static std::unordered_map<std::string, ConnectionInfo> memory;
 
 	struct context
 	{
+		void addVote(std::string ip)
+		{
+			memory.at(ip).votes.push_back(std::chrono::system_clock::now());
+		}
+
+		bool canVote(std::string ip) const
+		{
+			int votes = 0;
+			const auto now = std::chrono::system_clock::now();
+			for (auto const& v : memory.at(ip).votes) {
+				if (now - v < std::chrono::hours(1))
+					votes++;
+			}
+			return votes < 3;
+		}
+
 		int getTrust(std::string ip) const
 		{
 			return memory.at(ip).timeOuts;
@@ -50,8 +67,6 @@ struct SpamGuard
 
 	void before_handle(crow::request& req, crow::response& res, context& ctx)
 	{
-		if (debug())
-			return;
 		const std::string addr = req.get_header_value("X-Real-IP");
 		const auto now = std::chrono::system_clock::now();
 		const auto m = memory.find(addr);
@@ -61,10 +76,13 @@ struct SpamGuard
 					{
 						0,
 							std::chrono::system_clock::now(),
-						{}}
+						{},{}, {}}
 				});
 			return;
 		}
+
+		if (debug())
+			return;
 
 		if (m->second.timeout) {
 			if (now - m->second.timeout.value() < std::chrono::seconds(10)) {
