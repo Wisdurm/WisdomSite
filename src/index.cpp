@@ -291,7 +291,7 @@ int main(int argc, char* argv[])
 		const std::string addr = req.get_header_value("X-Real-IP");
 		crow::mustache::context ctx({
 				{"time-since",
-				 dyna_print("{:%H h %M m %S s}", (std::chrono::system_clock::now() - lastUpdate)) }
+				 dyna_print("{:%j d %H h %M m %S s}", (std::chrono::system_clock::now() - lastUpdate)) }
 			});
 		return page.render(ctx);
 	});
