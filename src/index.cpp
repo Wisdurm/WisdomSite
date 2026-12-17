@@ -856,9 +856,10 @@ int main(int argc, char* argv[])
 				// Add to database
 				auto query = SQLite::Statement(dbStats,
 							       "INSERT INTO votes "
-							       "VALUES(?, ?);");
+							       "VALUES(?, ?, ?);");
 				query.bind(1, index);
 				query.bind(2, vote);
+				query.bind(3, addr);
 				query.executeStep();
 				guard.addVote(addr);
 			} catch (std::exception& e) {
@@ -938,8 +939,9 @@ int main(int argc, char* argv[])
 			"ip TEXT NOT NULL UNIQUE"
 			");");
 	dbStats.exec("CREATE TABLE IF NOT EXISTS votes ("
-		     "nro INTEGER,"
-		     "vote INTEGER"
+		     "nro INTEGER NOT NULL,"
+		     "vote INTEGER NOT NULL,"
+		     "ip TEXT NOT NULL"
 		     ");");
 	app.port(18080).multithreaded()
 		.use_compression(crow::compression::algorithm::DEFLATE)

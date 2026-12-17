@@ -5,4 +5,5 @@ compile_commands.json
 .cache/
 # Because
 comments.db
+stats.db
 motd.txt
