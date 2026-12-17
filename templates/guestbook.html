@@ -39,7 +39,12 @@
 					<form method="POST" action="/comment" class="border" id="comment">
 						<label for="name">Name:</label> <br>
 						<input type="text" id="name" name="name" required
+							   minlength=1 maxlength=50
 							   placeholder="Jaakko Pekka"/> <br>
+						<label for="site">Your site (optional):</label> <br>
+						<input type="text" id="site" name="site"
+							   minlength=5 maxlength=256
+							   placeholder="https://google.com"/> <br>
 						<label for="msg">Message:</label> <br>
 						<textarea id="msg" name="msg" minlength=5
 								  maxlength=250 placeholder="Something witty"
@@ -58,9 +63,27 @@
 					<div class="comment-list">
 					{{#comments}}
 					<div class="border">
-						{{msg}} <br>
-						- <small>{{name}} ({{posted}})</small>
+						{{msg}} <br> -
+						<small>
+							{{name}}
+							{{#site}}
+							from
+							<a href="{{site}}"
+							   style="display:inline;">
+								{{siteName}}</a>
+							{{/site}}
+							({{posted}})
+						</small>
 					</div>
+					{{#reply}}
+					<div class="border off-left">
+						{{msg}} <br> -
+						<small>
+							reply from Wisdurm
+							({{posted}})
+						</small>
+					</div>
+					{{/reply}}
 					{{/comments}}
 					<div class="comment-list">
 				</div>

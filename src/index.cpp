@@ -7,6 +7,7 @@
 #include <array>
 #include <exception>
 #include <numeric>
+#include <optional>
 #include <string>
 #include <fstream>
 #include <unordered_map>
@@ -211,6 +212,7 @@ int main(int argc, char* argv[])
 		{"evil", "You did not promise to be kind."},
 		{"name", "Your name did not pass validation."},
 		{"msg", "Your message did not pass validation."},
+		{"site", "Your site did not pass validation."},
 		{"internal", "The server encountered an internal error, "
 		 "you should probably checkback later."},
 		{"ip", "Your public ip address has already been used to "
@@ -288,9 +290,8 @@ int main(int argc, char* argv[])
 		const auto& guard = app.get_context<SpamGuard>(req);
 		const std::string addr = req.get_header_value("X-Real-IP");
 		crow::mustache::context ctx({
-				{"time-since", dyna_print("{:%H h %M m %S s}", (std::chrono::system_clock::now() - lastUpdate)) },
-				{"trust", guard.getTrust(addr)}
-
+				{"time-since",
+				 dyna_print("{:%H h %M m %S s}", (std::chrono::system_clock::now() - lastUpdate)) }
 			});
 		return page.render(ctx);
 	});
@@ -601,11 +602,9 @@ int main(int argc, char* argv[])
 			// Set motd
 			if (const char* p = req.url_params.get("pass"),
 			    *m = req.url_params.get("msg"); // I don't like this
-			    p and m)
-			{
+			    p and m) {
 				const std::string url_pass = p;
-				if (BCrypt::validatePassword(url_pass + salt, pass))
-				{
+				if (BCrypt::validatePassword(url_pass + salt, pass)) {
 					dailyMsg = m;
 					if (dailyMsg.length() > 100) {
 						dailyMsg.erase(dailyMsg.begin() + 100, dailyMsg.end());
@@ -629,6 +628,50 @@ int main(int argc, char* argv[])
 			res.end();
 		});
 
+	CROW_ROUTE(app, "/reply")
+		.methods("GET"_method, "POST"_method)([&pass, &salt, &dbComments]
+						      (const crow::request& req, crow::response& res) {
+			// Set motd
+			if (const char* p = req.url_params.get("pass"),
+			    *m = req.url_params.get("msg"), // I don't like this
+			    *n = req.url_params.get("name"); // I don't like this
+			    p and m and n) {
+				const std::string url_pass = p;
+				if (BCrypt::validatePassword(url_pass + salt, pass)) {
+					const std::string msg = m;
+					const std::string name = n;
+					try {
+						// Get ip from name
+						SQLite::Statement ipquery(dbComments,
+									  "SELECT * FROM comments "
+									  "WHERE name=?;");
+						ipquery.bind(1, name);
+						if (not ipquery.executeStep()) {
+							res.redirect("/guestbook?err=internal");
+							res.end();
+							return;
+						}
+						const std::string ip = ipquery.getColumn(3);
+						// Reply
+						auto cquery =
+							SQLite::Statement(dbComments,
+									  "INSERT INTO replies "
+									  "VALUES(?, unixepoch('now'), ?);");
+						cquery.bind(1, msg);
+						cquery.bind(2, ip);
+						cquery.executeStep();
+					} catch (std::exception& e) {
+						CROW_LOG_ERROR << e.what();
+						res.redirect("/guestbook?err=internal");
+						res.end();
+						return;
+					}
+				}
+			}
+			res.redirect("/");
+			res.end();
+		});
+
 	CROW_ROUTE(app, "/guestbook")
 		.methods("GET"_method, "POST"_method)([&getMotd, &dbComments, &errMsgs]
 						      (const crow::request& req) {
@@ -641,16 +684,42 @@ int main(int argc, char* argv[])
 			if (const char* e = req.url_params.get("err")) {
 				ctx["error"] = errMsgs.at(e);
 			}
-			// Get comments
 			try {
-				SQLite::Statement query(dbComments,
+				// Get replies
+				struct Reply {
+					const std::string msg;
+					const std::string date;
+				};
+				std::unordered_map<std::string, Reply> replies;
+				SQLite::Statement rquery(dbComments, "SELECT * FROM replies;");
+				while (rquery.executeStep())
+					replies.insert({rquery.getColumn(2),
+							{rquery.getColumn(0),
+							 formatDate(rquery.getColumn(1))}});
+
+				// Get comments
+				SQLite::Statement cquery(dbComments,
 							"SELECT * FROM comments "
 							"ORDER BY posted DESC;");
 				int i = 0;
-				while (query.executeStep()) {
-					ctx["comments"][i]["msg"] = query.getColumn(0).getString();
-					ctx["comments"][i]["name"] = query.getColumn(1).getString();
-					ctx["comments"][i]["posted"] = formatDate(query.getColumn(2));
+				while (cquery.executeStep()) {
+					ctx["comments"][i]["msg"] = cquery.getColumn(0).getString();
+					ctx["comments"][i]["name"] = cquery.getColumn(1).getString();
+					ctx["comments"][i]["posted"] = formatDate(cquery.getColumn(2));
+					const auto& site = cquery.getColumn(4);
+					if (not site.isNull()) {
+						const auto& str = site.getString();
+						const size_t index = str.find("://");
+						const auto& siteStr = index == std::string::npos ?
+							str : std::string(str, index + 3);
+						ctx["comments"][i]["site"] = str;
+						ctx["comments"][i]["siteName"] = siteStr;
+					}
+					const auto& ip = cquery.getColumn(3);
+					if (auto r = replies.find(ip); r != replies.end()) {
+						ctx["comments"][i]["reply"]["msg"] = r->second.msg;
+						ctx["comments"][i]["reply"]["posted"] = r->second.date;
+					}
 					i++;
 				}
 			} catch (std::exception& e) {
@@ -672,10 +741,13 @@ int main(int argc, char* argv[])
 			auto qs = req.get_body_params();
 			if (const char* n = qs.get("name"),
 			    *m = qs.get("msg");
-			    n and m)
-			{
+			    n and m) {
 				const std::string name = n;
 				const std::string msg = m;
+				// Very smart code here
+				const auto site = std::string(qs.get("site")).size() > 0 ?
+					std::optional<std::string>(qs.get("site")) : std::nullopt;
+
 				// Validation
 				if (name.size() == 0 or
 				    name.size() > 50) {
@@ -688,6 +760,14 @@ int main(int argc, char* argv[])
 				    msg.size() > 250) {
 					// msg len wrong
 					res.redirect("/guestbook?err=msg");
+					res.end();
+					return;
+				}
+				if (site and
+				    (site.value().size() < 5 or
+				     site.value().size() > 256)) {
+					// site len wrong
+					res.redirect("/guestbook?err=site");
 					res.end();
 					return;
 				}
@@ -724,12 +804,19 @@ int main(int argc, char* argv[])
 						return;
 					}
 					// Add to database
-					SQLite::Statement query(dbComments,
-								"INSERT INTO comments "
-								"VALUES(?, ?, unixepoch('now'), ?);");
+					auto query = site ?
+						SQLite::Statement(dbComments,
+								  "INSERT INTO comments "
+								  "VALUES(?, ?, unixepoch('now'), ?, ?);")
+						:
+						SQLite::Statement(dbComments,
+								  "INSERT INTO comments "
+								  "VALUES(?, ?, unixepoch('now'), ?, NULL);");
 					query.bind(1, msg);
 					query.bind(2, name);
 					query.bind(3, addr);
+					if (site)
+						query.bind(4, site.value());
 					query.executeStep();
 				} catch (std::exception& e) {
 					CROW_LOG_ERROR << e.what();
@@ -772,6 +859,8 @@ int main(int argc, char* argv[])
 			}
 			res.end();
 		});
+
+
 	// Motd
 	CROW_LOG_INFO << "Loading motd.txt";
 	std::ifstream motdFile("motd.txt", std::fstream::in);

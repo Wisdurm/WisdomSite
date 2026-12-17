@@ -691,6 +691,9 @@ html {
 #rss {
 	width: 30px;
 }
+.off-left {
+	margin-left: 25px;
+}
 /*
   COMPONENTS
 */

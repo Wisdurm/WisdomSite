@@ -6,4 +6,13 @@
     <input type="submit" value="Submit">
 </form>
 <p>Time since last update: {{time-since}}</p>
-<p>Connection distruct: {{trust}}</p>
+<p>Reply to comment</p>
+<form action="/reply" accept-charset="utf-8">
+    <label for="msg">Message</label>
+    <input type="text" name="msg" id="msg">
+	<label for="name">Commentor name</label>
+    <input type="text" name="name" id="name">
+    <label for="pass">Password</label>
+    <input type="password" name="pass" id="pass">
+    <input type="submit" value="Submit">
+</form>

@@ -40,6 +40,8 @@ struct SpamGuard
 
 		bool canTrust(std::string ip) const
 		{
+			if (debug())
+				return true;
 			const auto now = std::chrono::system_clock::now();
 			const ConnectionInfo& conn = memory.at(ip);
 			return now-conn.firstConnection > std::chrono::minutes(3);
