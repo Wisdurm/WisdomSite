@@ -933,11 +933,19 @@ int main(int argc, char* argv[])
 		i++;
 	}
 	dbComments.exec("CREATE TABLE IF NOT EXISTS comments("
-			"msg TEXT NOT NULL,"
-			"name TEXT NOT NULL,"
-			"posted INT NOT NULL,"
-			"ip TEXT NOT NULL UNIQUE"
-			");");
+			"msg	TEXT NOT NULL,"
+			"name	TEXT NOT NULL,"
+			"posted	INT NOT NULL,"
+			"ip	TEXT NOT NULL UNIQUE,"
+			"site	TEXT"
+			")"
+			"CREATE TABLE IF NOT EXISTS replies ("
+			"msg	TEXT NOT NULL,"
+			"posted	INTEGER NOT NULL,"
+			"to	TEXT NOT NULL,"
+			"FOREIGN KEY(to) REFERENCES comments(ip)"
+			");"
+		);
 	dbStats.exec("CREATE TABLE IF NOT EXISTS votes ("
 		     "nro INTEGER NOT NULL,"
 		     "vote INTEGER NOT NULL,"
